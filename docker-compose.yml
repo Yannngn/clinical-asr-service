@@ -1,0 +1,17 @@
+services:
+  clinical-asr-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      - ASR_DEVICE=cpu
+    ports:
+      - "9000:9000"
+    volumes:
+      - ./app:/app/app
+      - cache-whisper:/root/.cache
+
+volumes:
+  cache-whisper:

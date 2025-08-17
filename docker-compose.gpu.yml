@@ -1,0 +1,26 @@
+services:
+  clinical-asr-service-gpu:
+    build:
+      context: .
+      dockerfile: Dockerfile.gpu
+    env_file:
+      - .env
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    environment:
+      - ASR_DEVICE=cuda
+      - ASR_QUANTIZATION=int8
+
+    ports:
+      - "9000:9000"
+    volumes:
+      - ./app:/app/app
+      - cache-whisper:/root/.cache
+
+volumes:
+  cache-whisper:
