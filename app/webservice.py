@@ -62,13 +62,13 @@ async def asr(
         bool | None,
         Query(
             description="Enable the voice activity detection (VAD) to filter out parts of the audio without speech",
-            include_in_schema=(True if ASRServiceConfig.ASR_ENGINE == "faster_whisper" else False),
+            include_in_schema=(True if ASRServiceConfig.ASR_ENGINE == "faster" else False),
         ),
     ] = False,
     word_timestamps: bool = Query(
         default=False,
         description="Word level timestamps",
-        include_in_schema=(True if ASRServiceConfig.ASR_ENGINE == "faster_whisper" else False),
+        include_in_schema=(True if ASRServiceConfig.ASR_ENGINE == "faster" else False),
     ),
     diarize: bool = Query(
         default=False,
@@ -89,13 +89,15 @@ async def asr(
 ):
     result = asr_model.transcribe(
         load_audio(audio_file.file, encode),
-        task,
-        language,
-        initial_prompt,
-        vad_filter,
-        word_timestamps,
-        {"diarize": diarize, "min_speakers": min_speakers, "max_speakers": max_speakers},
-        output,
+        task=task,
+        output=output,
+        language=language,
+        initial_prompt=initial_prompt,
+        vad_filter=vad_filter,
+        word_timestamps=word_timestamps,
+        diarize=diarize,
+        min_speakers=min_speakers,
+        max_speakers=max_speakers,
     )
     return StreamingResponse(
         result,

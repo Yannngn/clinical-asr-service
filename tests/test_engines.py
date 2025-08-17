@@ -20,9 +20,10 @@ def download_audio(url, dest):
 @pytest.mark.parametrize(
     "engine,model_name",
     [
-        ("transformers_whisper", "openai/whisper-large-v3-turbo"),
-        ("faster_whisper", "tiny"),
-        ("openai_whisper", "tiny"),
+        ("transformers", "turbo"),
+        ("faster", "tiny"),
+        ("openai", "tiny"),
+        ("whisperx", "tiny"),
     ],
 )
 def test_asr_engine_smoke(engine: str, model_name: str):
@@ -35,10 +36,12 @@ def test_asr_engine_smoke(engine: str, model_name: str):
         audio_path = os.path.join(tmpdir, "mlk.flac")
         download_audio(MLK_URL, audio_path)
 
-        ASRServiceConfig.ASR_ENGINE = engine
-        ASRServiceConfig.MODEL_NAME = model_name
-        ASRServiceConfig.DEVICE = "cpu"
-        ASRServiceConfig.MODEL_QUANTIZATION = ""
+        # Set environment variables and reload the config so derived values
+        # (like TORCH_DTYPE / MODEL_QUANT_CONFIG) are recomputed.
+        os.environ["ASR_ENGINE"] = engine
+        os.environ["ASR_MODEL"] = model_name
+        os.environ["ASR_DEVICE"] = "cpu"
+        ASRServiceConfig.reload()
 
         try:
             asr = ASRModelFactory.create_asr_model()

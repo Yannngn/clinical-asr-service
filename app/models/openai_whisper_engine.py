@@ -1,11 +1,9 @@
 import time
 from io import StringIO
 from threading import Thread
-from typing import TextIO
 
 import torch
 import whisper
-from whisper.utils import WriteJSON, WriteSRT, WriteTSV, WriteTXT, WriteVTT
 
 from ..config import ASRServiceConfig
 from .base import ASRModel
@@ -20,35 +18,27 @@ class OpenAIWhisperASR(ASRModel):
 
         Thread(target=self.monitor_idleness, daemon=True).start()
 
-    def transcribe(
-        self,
-        audio,
-        task: str | None,
-        language: str | None,
-        initial_prompt: str | None,
-        vad_filter: bool | None,
-        word_timestamps: bool | None,
-        options: dict | None,
-        output,
-    ) -> StringIO:
-        self.last_activity_time = time.time()
-
-        with self.model_lock:
-            if self.model is None:
-                self.load_model()
+    def transcribe(self, audio, task: str | None, output: str | None, **kwargs) -> StringIO:
+        self._wake_model()
 
         options_dict: dict = {"task": task}
-        if language:
-            options_dict["language"] = language
-        if initial_prompt:
-            options_dict["initial_prompt"] = initial_prompt
-        if word_timestamps:
-            options_dict["word_timestamps"] = word_timestamps
+        for key in {"language", "initial_prompt"}:
+            if key in kwargs:
+                options_dict[key] = kwargs[key]
+            options_dict["initial_prompt"] = kwargs["initial_prompt"]
+
+        if "word_timestamps" in kwargs:
+            options_dict["word_timestamps"] = True
+
+        output_dir = ""
+        if "output_dir" in kwargs:
+            output_dir = kwargs["output_dir"]
+
         with self.model_lock:
             result = self.model.transcribe(audio, **options_dict)
 
         output_file = StringIO()
-        self.write_result(result, output_file, output)  # type: ignore[]
+        self.write_result(result, output_file, output, output_dir)  # type: ignore[]
         output_file.seek(0)
 
         return output_file
@@ -72,20 +62,3 @@ class OpenAIWhisperASR(ASRModel):
         detected_lang_code = max(probs, key=probs.get)  # type: ignore[]
 
         return detected_lang_code, probs[max(probs)]  # type: ignore[]
-
-    def write_result(self, result: dict, file: TextIO, output: str | None):
-        # Instantiate the appropriate writer and call its instance method.
-        # The local writers don't accept an `options` kwarg, so we don't pass it here.
-        output_dir = ""
-        if output == "srt":
-            writer = WriteSRT(output_dir)
-        elif output == "vtt":
-            writer = WriteVTT(output_dir)
-        elif output == "tsv":
-            writer = WriteTSV(output_dir)
-        elif output == "json":
-            writer = WriteJSON(output_dir)
-        else:
-            writer = WriteTXT(output_dir)
-
-        writer.write_result(result, file=file)

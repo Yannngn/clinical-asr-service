@@ -3,7 +3,7 @@ name = "clinical-asr-service"
 version = "0.1.0"
 description = "Transformers ASR focused on Clinical Conversation"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.116.1",
     "uvicorn[standard]>=0.35.0",
@@ -11,7 +11,6 @@ dependencies = [
     "ffmpeg-python>=0.2.0",
     "numpy>=2.1.2",
     "tqdm>=4.66.5",
-
 ]
 authors = [{ name = "Yann Nóbrega" }]
 keywords = ["speech-recognition", "whisper", "asr", "webservice"]
@@ -22,7 +21,7 @@ dev = [
     { include-group = "lint" },
     { include-group = "test" },
 ]
-docs = ["mkdocs-material", "pymdown-extensions"]
+docs = ["markupsafe==2.1.3", "mkdocs-material", "pymdown-extensions"]
 lint = ["ruff"]
 test = ["pytest"]
 
@@ -32,16 +31,20 @@ cpu = [
     "transformers>=4.55.2",
     "accelerate>=1.10.0",
     "bitsandbytes>=0.47.0",
+    "pyannote-audio>=3.3.2",
     "openai-whisper>=20250625",
     "faster-whisper>=1.2.0",
+    "whisperx>=3.4.2",
 ]
 cuda = [
     "torch>=2.8.0",
     "transformers>=4.55.2",
     "accelerate>=1.10.0",
     "bitsandbytes>=0.47.0",
+    "pyannote-audio>=3.3.2",
     "openai-whisper>=20250625",
     "faster-whisper>=1.2.0",
+    "whisperx>=3.4.2",
 ]
 
 [project.scripts]
@@ -49,6 +52,7 @@ clinical-asr-service = "app.webservice:start"
 
 [tool.uv]
 conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
+
 
 [tool.uv.sources]
 torch = [

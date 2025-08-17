@@ -2,7 +2,6 @@ import time
 from dataclasses import dataclass
 from io import StringIO
 from threading import Thread
-from typing import TextIO
 
 import torch
 from transformers import (
@@ -17,7 +16,6 @@ from transformers import (
 )
 
 from ..config import ASRServiceConfig
-from ..utils import WriteJSON, WriteSRT, WriteTSV, WriteTXT, WriteVTT
 from .base import ASRModel
 
 
@@ -69,49 +67,40 @@ class TransformersASR(ASRModel):
 
         Thread(target=self.monitor_idleness, daemon=True).start()
 
-    def transcribe(
-        self,
-        audio,
-        task: str | None,
-        language: str | None,
-        initial_prompt: str | None,
-        vad_filter: bool | None,
-        word_timestamps: bool | None,
-        options: dict | None,
-        output,
-    ) -> StringIO:
-        self.last_activity_time = time.time()
+    def transcribe(self, audio, task: str | None, output: str | None, **kwargs) -> StringIO:
+        self._wake_model()
 
-        with self.model_lock:
-            if getattr(self, "pipeline", None) is None:
-                self.load_model()
+        options_dict: dict = {"generate_kwargs": {"task": task or "transcribe"}}
 
-        kwargs: dict = {}
-        # Whisper on transformers does not support 'char' timestamps.
-        # Use 'word' for word-level timestamps, or True to request segment-level timestamps.
-        kwargs["return_timestamps"] = "word" if word_timestamps else True
+        if "return_timestamps" in kwargs:
+            options_dict["return_timestamps"] = True
 
-        if options:
-            kwargs.update(options)
+        if "language" in kwargs:
+            options_dict["return_language"] = True
 
-        result = self.pipeline(audio, **kwargs)
+        output_dir = ""
+        if "output_dir" in kwargs:
+            output_dir = kwargs["output_dir"]
 
-        text_acc = result.get("text", "")  # type: ignore[assignment]
+        result: dict = self.pipeline(audio, **options_dict)  # type: ignore
+
+        text_acc = result.get("text", "")
         segments: list[Segment] = []
-        for ch in result.get("chunks", []):  # type: ignore[assignment]
-            start = float(ch.get("start", 0.0))
-            end = float(ch.get("end", start))
-            segments.append(Segment(start=start, end=end, text=ch.get("text", "").strip()))
+        chunks: list[dict] = result.get("chunks", [])
+        for ch in chunks:
+            start, end = ch.get("timestamp", (0.0, 0.0))
+            segments.append(Segment(start=start, end=end, text=str(ch.get("text", "")).strip()))
 
         result_dict = {
-            "language": result.get("language", language),  # type: ignore[assignment]
+            "language": result.get("language", kwargs.get("language")),
             "segments": segments,
             "text": text_acc,
         }
 
         output_file = StringIO()
-        self.write_result(result_dict, output_file, output)
+        self.write_result(result_dict, output_file, output, output_dir)
         output_file.seek(0)
+
         return output_file
 
     def language_detection(self, audio) -> tuple[str, float]:
@@ -121,25 +110,7 @@ class TransformersASR(ASRModel):
             if getattr(self, "pipeline", None) is None:
                 self.load_model()
 
-        result = self.pipeline(audio)
+        result = self.pipeline(audio, return_language=True)
         lang = result.get("language", "")  # type: ignore[assignment]
         score = 1.0 if lang else 0.0
         return lang, score
-
-    def write_result(self, result: dict, file: TextIO, output: str | None):
-        """
-        Write the result_dict to output_file using the appropriate writer based on output format.
-        """
-        output_dir = ""
-        if output == "srt":
-            writer = WriteSRT(output_dir)
-        elif output == "vtt":
-            writer = WriteVTT(output_dir)
-        elif output == "tsv":
-            writer = WriteTSV(output_dir)
-        elif output == "json":
-            writer = WriteJSON(output_dir)
-        else:
-            writer = WriteTXT(output_dir)
-
-        writer.write_result(result, file=file)
